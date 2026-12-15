@@ -8,7 +8,6 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
-/** Menú simple con paleta oscura + verde, estilo reproductor de música moderno. */
 public final class SpotifyScreen extends Screen {
     private static final int BG = 0xFF121212;
     private static final int SIDEBAR = 0xFF000000;
@@ -39,7 +38,6 @@ public final class SpotifyScreen extends Screen {
         return false;
     }
 
-    // ---------- geometría ----------
     private int listBottom() { return height - BAR_H - 6; }
     private int maxScroll() { return Math.max(0, MusicEngine.tracks.size() * ROW - (listBottom() - LIST_TOP)); }
     private int volX() { return width - 16 - 100; }
@@ -87,7 +85,6 @@ public final class SpotifyScreen extends Screen {
         ctx.getMatrices().pop();
     }
 
-    // ---------- dibujo ----------
     @Override
     public void render(DrawContext ctx, int mx, int my, float delta) {
         scroll = Math.max(0, Math.min(scroll, maxScroll()));
@@ -97,7 +94,6 @@ public final class SpotifyScreen extends Screen {
 
         ctx.fill(0, 0, width, height, BG);
 
-        // barra lateral
         ctx.fill(0, 0, SB, height - BAR_H, SIDEBAR);
         bigText(ctx, "SkyTunes", 14, 14, 1.6f, GREEN);
         ctx.drawText(tr, "AJUSTES", 14, 58, GRAY, false);
@@ -115,11 +111,9 @@ public final class SpotifyScreen extends Screen {
         ctx.drawTextWrapped(tr, Text.literal("Pon tus .mp3 en la carpeta skytunes. Para la letra, un .lrc con el mismo nombre."),
                 12, height - BAR_H - 66, SB - 24, GRAY);
 
-        // cabecera
         bigText(ctx, "Tus canciones", SB + 16, 16, 1.5f, WHITE);
         ctx.drawText(tr, tracks.size() + " canciones", SB + 16, 40, GRAY, false);
 
-        // lista
         int x0 = SB + 16, x1 = width - 16;
         ctx.enableScissor(SB, LIST_TOP, width, listBottom());
         if (tracks.isEmpty()) {
@@ -145,7 +139,6 @@ public final class SpotifyScreen extends Screen {
         }
         ctx.disableScissor();
 
-        // barra del reproductor
         int y0 = barY();
         ctx.fill(0, y0, width, height, BARBG);
         ctx.fill(0, y0, width, y0 + 1, 0xFF282828);
@@ -167,7 +160,6 @@ public final class SpotifyScreen extends Screen {
         ctx.fill(cx + 30, y0 + 8, cx + 54, y0 + 32, hit(mx, my, cx + 30, y0 + 8, 24, 24) ? HOVER : BARBG);
         center(ctx, ">>", cx + 30, y0 + 8, 24, 24, WHITE);
 
-        // progreso
         int px = cx - 150, pw = 300, py = y0 + 48;
         long pos = cur != null && MusicEngine.isPlaying() ? MusicEngine.positionMs() : 0;
         long dur = cur != null ? cur.durationMs : 0;
@@ -177,7 +169,6 @@ public final class SpotifyScreen extends Screen {
         ctx.drawText(tr, l, px - 6 - tr.getWidth(l), py - 2, GRAY, false);
         ctx.drawText(tr, dur > 0 ? Hud.fmt(dur) : "--:--", px + pw + 6, py - 2, GRAY, false);
 
-        // volumen
         int vx = volX(), vy = volY();
         ctx.drawText(tr, "Vol", vx - 24, vy - 2, GRAY, false);
         ctx.fill(vx, vy, vx + 100, vy + 4, DIM);
@@ -186,7 +177,6 @@ public final class SpotifyScreen extends Screen {
         ctx.fill(vx + vf - 2, vy - 2, vx + vf + 2, vy + 6, WHITE);
     }
 
-    // ---------- entrada ----------
     private void setVol(int mx) {
         Config.volume = Math.max(0f, Math.min(1f, (mx - volX()) / 100f));
     }
@@ -243,7 +233,7 @@ public final class SpotifyScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+    public boolean mouseScrolled(double mx, double my, double vertical) {
         scroll = Math.max(0, Math.min(maxScroll(), scroll - (int) (vertical * ROW)));
         return true;
     }
@@ -265,4 +255,4 @@ public final class SpotifyScreen extends Screen {
     public void removed() {
         Config.save();
     }
-}
+        }

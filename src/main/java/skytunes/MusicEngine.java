@@ -8,9 +8,6 @@ import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.SourceDataLine;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,7 +22,6 @@ import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
-/** Biblioteca + reproducción de MP3 en un hilo aparte. */
 public final class MusicEngine {
     private static final Logger LOG = LoggerFactory.getLogger("skytunes");
     private static final Random RNG = new Random();
@@ -36,7 +32,7 @@ public final class MusicEngine {
     private static volatile boolean playing = false;
     private static volatile boolean paused = false;
     private static volatile int generation = 0;
-    private static volatile SourceDataLine activeLine;
+    private static volatile AlOut activeOut;
 
     private MusicEngine() {}
 
@@ -53,11 +49,10 @@ public final class MusicEngine {
     }
 
     public static long positionMs() {
-        SourceDataLine l = activeLine;
-        return l == null ? 0 : l.getMicrosecondPosition() / 1000;
+        AlOut o = activeOut;
+        return o == null ? 0 : o.positionMs();
     }
 
-    /** Lee la carpeta .minecraft/skytunes (la crea si no existe). */
     public static synchronized void scan() {
         Track cur = currentTrack();
         Map<Path, Track> old = new HashMap<>();
@@ -138,12 +133,9 @@ public final class MusicEngine {
     }
 
     private static void closeActive() {
-        SourceDataLine l = activeLine;
-        activeLine = null;
-        if (l != null) {
-            try { l.flush(); } catch (Exception ignored) {}
-            try { l.close(); } catch (Exception ignored) {}
-        }
+        AlOut o = activeOut;
+        activeOut = null;
+        if (o != null) o.close();
     }
 
     private static synchronized void advance(int gen) {
@@ -152,8 +144,17 @@ public final class MusicEngine {
         else next();
     }
 
+    private static boolean pauseGate(AlOut out, int gen) throws InterruptedException {
+        while (true) {
+            out.setPaused(paused);
+            if (!paused) return gen == generation;
+            if (gen != generation) return false;
+            Thread.sleep(40);
+        }
+    }
+
     private static void run(Track t, int gen) {
-        SourceDataLine out = null;
+        AlOut out = null;
         boolean finished = false;
         try (InputStream in = new BufferedInputStream(Files.newInputStream(t.file), 1 << 16)) {
             if (t.lyrics == null) t.lyrics = Lrc.load(t.lrcPath());
@@ -162,61 +163,61 @@ public final class MusicEngine {
             Bitstream bs = new Bitstream(in);
             Decoder dec = new Decoder();
             Header h;
-            byte[] buf = new byte[0];
+            byte[] acc = new byte[32768];
+            int accLen = 0;
 
             while (gen == generation && (h = bs.readFrame()) != null) {
                 SampleBuffer sb;
                 try {
                     sb = (SampleBuffer) dec.decodeFrame(h, bs);
-                } catch (Exception e) { // frame corrupto: se salta
+                } catch (Exception e) {
                     bs.closeFrame();
                     continue;
                 }
                 if (out == null) {
-                    AudioFormat fmt = new AudioFormat(dec.getOutputFrequency(), 16, dec.getOutputChannels(), true, false);
-                    out = AudioSystem.getSourceDataLine(fmt);
-                    out.open(fmt, 16384);
-                    out.start();
-                    activeLine = out;
+                    out = new AlOut(dec.getOutputFrequency(), dec.getOutputChannels());
+                    activeOut = out;
                     if (gen != generation) break;
                 }
 
-                while (paused && gen == generation) {
-                    if (out.isRunning()) out.stop();
-                    Thread.sleep(40);
-                }
-                if (gen != generation) break;
-                if (!out.isRunning()) out.start();
-
                 short[] s = sb.getBuffer();
                 int n = sb.getBufferLength();
-                if (buf.length < n * 2) buf = new byte[n * 2];
-                float g = Config.volume * Config.volume;
                 for (int i = 0; i < n; i++) {
-                    int v = (int) (s[i] * g);
-                    buf[2 * i] = (byte) v;
-                    buf[2 * i + 1] = (byte) (v >> 8);
+                    acc[accLen++] = (byte) s[i];
+                    acc[accLen++] = (byte) (s[i] >> 8);
                 }
-                out.write(buf, 0, n * 2);
                 bs.closeFrame();
+
+                if (accLen >= 16384) {
+                    out.setGain(Config.volume * Config.volume);
+                    if (!pauseGate(out, gen)) break;
+                    if (!out.write(acc, accLen, () -> gen != generation)) break;
+                    accLen = 0;
+                }
             }
-            if (out != null && gen == generation) out.drain();
-            finished = gen == generation;
-        } catch (Exception e) {
+
+            if (out != null && gen == generation) {
+                if (accLen > 0) out.write(acc, accLen, () -> gen != generation);
+                out.awaitEnd(() -> gen != generation);
+                finished = gen == generation;
+            } else if (out == null && gen == generation) {
+                LOG.warn("No se pudo decodificar {}", t.file.getFileName());
+                playing = false;
+            }
+        } catch (Throwable e) {
             if (gen == generation) {
                 LOG.warn("Error reproduciendo {}", t.file.getFileName(), e);
                 playing = false;
             }
         } finally {
             if (out != null) {
-                try { out.close(); } catch (Exception ignored) {}
-                if (activeLine == out) activeLine = null;
+                if (activeOut == out) activeOut = null;
+                out.close();
             }
         }
         if (finished) advance(gen);
     }
 
-    /** Calcula la duración sumando la duración de cada frame (en otro hilo). */
     private static void measureDuration(Track t) {
         if (t.durationMs >= 0) return;
         Thread th = new Thread(() -> {
@@ -236,4 +237,4 @@ public final class MusicEngine {
         th.setDaemon(true);
         th.start();
     }
-}
+             }

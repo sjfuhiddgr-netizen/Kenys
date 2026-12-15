@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "skytunes",
+  "version": "1.0.0",
+  "name": "SkyTunes",
+  "description": "Reproductor de música MP3 con letra flotando en el cielo, menú de estilo Spotify y HUD de la canción actual.",
+  "authors": ["Tu nombre"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["skytunes.SkyTunes"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

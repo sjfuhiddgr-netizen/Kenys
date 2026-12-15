@@ -3,9 +3,7 @@ package skytunes;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
 
-/** Tarjeta "reproduciendo ahora" en la esquina superior izquierda. */
 public final class Hud {
     private static final int GREEN = 0xFF1DB954;
 
@@ -16,7 +14,7 @@ public final class Hud {
         return (s / 60) + ":" + String.format("%02d", s % 60);
     }
 
-    public static void render(DrawContext ctx, RenderTickCounter tick) {
+    public static void render(DrawContext ctx, float tickDelta) {
         if (!Config.hud || !MusicEngine.isPlaying()) return;
         Track t = MusicEngine.currentTrack();
         if (t == null) return;
@@ -29,7 +27,6 @@ public final class Hud {
         ctx.fill(x, y, x + w, y + h, 0xD0121212);
         ctx.fill(x, y, x + 2, y + h, GREEN);
 
-        // "portada" (marcador de posición)
         ctx.fill(x + 8, y + 8, x + 42, y + 42, 0xFF282828);
         ctx.drawText(tr, "\u266A", x + 22, y + 21, GREEN, false);
 
